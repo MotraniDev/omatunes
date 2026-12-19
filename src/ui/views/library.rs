@@ -55,10 +55,13 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     .on_exit(Message::HoverSidebarResizer(false))
     .interaction(iced::mouse::Interaction::ResizingHorizontally);
 
-    row![sidebar, drag_handle, main_content]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    crate::ui::rtl::row_dir(
+        vec![sidebar, drag_handle.into(), main_content],
+        state.is_rtl,
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
@@ -103,9 +106,10 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
             .padding(0);
 
         let tooltip_content = container(
-            text(label)
+            text(crate::ui::rtl::bidi_text(label))
                 .size(11)
-                .font(crate::ui::icons::ui_font())
+                .font(crate::ui::icons::ui_font_for(label))
+                .shaping(crate::ui::rtl::shaping_for(label))
                 .color(theme::text())
         )
         .padding([4, 8])
@@ -122,19 +126,22 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
         tooltip(btn, tooltip_content, tooltip::Position::Top)
     };
 
-    let filter_tabs = row![
-        tab_btn(ViewMode::Artists, crate::ui::icons::ICON_PERSON, "Artists", tab_width_1),
-        tab_btn(ViewMode::Albums, crate::ui::icons::ICON_CD, "Albums", tab_width_2),
-        tab_btn(ViewMode::Genres, crate::ui::icons::ICON_TAG, "Genres", tab_width_3),
-    ]
+    let filter_tabs = crate::ui::rtl::row_dir(
+        vec![
+            tab_btn(ViewMode::Artists, crate::ui::icons::ICON_PERSON, state.strings.artists, tab_width_1).into(),
+            tab_btn(ViewMode::Albums, crate::ui::icons::ICON_CD, state.strings.albums, tab_width_2).into(),
+            tab_btn(ViewMode::Genres, crate::ui::icons::ICON_TAG, state.strings.genres, tab_width_3).into(),
+        ],
+        state.is_rtl,
+    )
     .spacing(6.0)
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
     let sidebar_search_placeholder = match state.view_mode {
-        ViewMode::Artists | ViewMode::NowPlaying => "Search Artists...",
-        ViewMode::Albums => "Search Albums...",
-        ViewMode::Genres => "Search Genres...",
+        ViewMode::Artists | ViewMode::NowPlaying => state.strings.search_artists,
+        ViewMode::Albums => state.strings.search_albums,
+        ViewMode::Genres => state.strings.search_genres,
     };
 
     let sidebar_search_clear_btn: Element<'_, Message> = if !state.sidebar_search.is_empty() {
@@ -172,15 +179,19 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
         .width(Length::Fill);
 
     let permanent_sidebar_search_bar: Element<'_, Message> = container(
-        row![
-            text("\u{f002}")
-                .font(crate::ui::icons::NERD_FONT_MONO)
-                .size(14)
-                .color(theme::subtext()),
-            Space::with_width(6),
-            sidebar_search_input_field,
-            sidebar_search_clear_btn,
-        ]
+        crate::ui::rtl::row_dir(
+            vec![
+                text("\u{f002}")
+                    .font(crate::ui::icons::NERD_FONT_MONO)
+                    .size(14)
+                    .color(theme::subtext())
+                    .into(),
+                Space::with_width(6).into(),
+                sidebar_search_input_field.into(),
+                sidebar_search_clear_btn,
+            ],
+            state.is_rtl,
+        )
         .align_y(Alignment::Center)
         .padding([2, 8])
         .width(Length::Fill)
@@ -221,19 +232,27 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                     Space::with_width(0).into()
                 };
 
-                let mut label_row = row![
-                    text(crate::ui::icons::ICON_PERSON)
-                        .font(crate::ui::icons::NERD_FONT_MONO)
-                        .size(13)
-                        .color(label_color),
-                    Space::with_width(6),
-                    text(artist.clone())
-                        .color(label_color)
-                        .size(13)
-                        .font(crate::ui::icons::ui_font_for(&artist)),
-                ].align_y(Alignment::Center);
-
-                label_row = label_row.push(badge_el);
+                let label_row = crate::ui::rtl::row_dir(
+                    vec![
+                        text(crate::ui::icons::ICON_PERSON)
+                            .font(crate::ui::icons::NERD_FONT_MONO)
+                            .size(13)
+                            .color(label_color)
+                            .into(),
+                        Space::with_width(6).into(),
+                        text(crate::ui::rtl::bidi_text(&artist))
+                            .color(label_color)
+                            .size(13)
+                            .font(crate::ui::icons::ui_font_for(&artist))
+                            .shaping(crate::ui::rtl::shaping_for(&artist))
+                            .into(),
+                        badge_el,
+                        Space::with_width(Length::Fill).into(),
+                    ],
+                    state.is_rtl,
+                )
+                .width(Length::Fill)
+                .align_y(Alignment::Center);
                 let label: Element<Message> = label_row.into();
 
                 let context_btn = button(
@@ -245,15 +264,19 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                 .on_press(Message::ToggleContextMenu(Some(crate::app::ContextMenuTarget::Artist(artist.clone()))))
                 .style(iced::widget::button::text);
 
-                let btn_row = row![
-                    button(label)
-                        .on_press(Message::SelectArtist(artist.clone()))
-                        .style(iced::widget::button::text)
-                        .width(Length::Fill)
-                        .padding([6, 12]),
-                    context_btn,
-                    Space::with_width(4),
-                ]
+                let btn_row = crate::ui::rtl::row_dir(
+                    vec![
+                        button(label)
+                            .on_press(Message::SelectArtist(artist.clone()))
+                            .style(iced::widget::button::text)
+                            .width(Length::Fill)
+                            .padding([6, 12])
+                            .into(),
+                        context_btn.into(),
+                        Space::with_width(4).into(),
+                    ],
+                    state.is_rtl,
+                )
                 .align_y(Alignment::Center);
 
                 let row_widget = mouse_area(btn_row)
@@ -271,17 +294,26 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
             let label_color = theme::accent();
             let all_btn_row = row![
                 button(
-                    row![
-                        text(crate::ui::icons::ICON_PERSON)
-                            .font(crate::ui::icons::NERD_FONT_MONO)
-                            .size(13)
-                            .color(label_color),
-                        Space::with_width(6),
-                        text("All Artists")
-                            .color(label_color)
-                            .size(13)
-                            .font(crate::ui::icons::ui_font_bold()),
-                    ].align_y(Alignment::Center)
+                    crate::ui::rtl::row_dir(
+                        vec![
+                            text(crate::ui::icons::ICON_PERSON)
+                                .font(crate::ui::icons::NERD_FONT_MONO)
+                                .size(13)
+                                .color(label_color)
+                                .into(),
+                            Space::with_width(6).into(),
+                            text(crate::ui::rtl::bidi_text(state.strings.all_artists))
+                                .color(label_color)
+                                .size(13)
+                                .font(crate::ui::icons::ui_font_for_bold(state.strings.all_artists))
+                                .shaping(crate::ui::rtl::shaping_for(state.strings.all_artists))
+                                .into(),
+                            Space::with_width(Length::Fill).into(),
+                        ],
+                        state.is_rtl,
+                    )
+                    .width(Length::Fill)
+                    .align_y(Alignment::Center)
                 )
                 .on_press(Message::SelectAllArtists)
                 .style(iced::widget::button::text)
@@ -327,10 +359,11 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                         .size(13)
                         .color(label_color),
                     Space::with_width(6),
-                    text(album.clone())
+                    text(crate::ui::rtl::bidi_text(&album))
                         .color(label_color)
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for(&album)),
+                        .font(crate::ui::icons::ui_font_for(&album))
+                        .shaping(crate::ui::rtl::shaping_for(&album)),
                 ].align_y(Alignment::Center);
 
                 label_row = label_row.push(badge_el);
@@ -427,10 +460,11 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
                         .size(13)
                         .color(label_color),
                     Space::with_width(6),
-                    text(genre.clone())
+                    text(crate::ui::rtl::bidi_text(&genre))
                         .color(label_color)
                         .size(13)
-                        .font(crate::ui::icons::ui_font_for(&genre)),
+                        .font(crate::ui::icons::ui_font_for(&genre))
+                        .shaping(crate::ui::rtl::shaping_for(&genre)),
                 ].align_y(Alignment::Center);
 
                 label_row = label_row.push(badge_el);
@@ -503,13 +537,14 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
 
         let is_custom = !is_auto;
 
-        let label_text = text(name.clone())
+        let label_text = text(crate::ui::rtl::bidi_text(&name))
             .color(if is_selected { theme::accent() } else if is_auto { theme::subtext() } else { theme::text() })
             .font(if is_auto {
                 crate::ui::icons::ui_font_for_bold(&name)
             } else {
                 crate::ui::icons::ui_font_for(&name)
             })
+            .shaping(crate::ui::rtl::shaping_for(&name))
             .size(14);
 
         let label_container = container(label_text)
@@ -589,9 +624,10 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
         let is_selected = state.selected_playlist.as_ref() == Some(&name);
         let icon_str = "\u{ebcf}";
 
-        let label_text = text(name.clone())
+        let label_text = text(crate::ui::rtl::bidi_text(&name))
             .color(if is_selected { theme::accent() } else { theme::text() })
             .font(crate::ui::icons::ui_font_for(&name))
+            .shaping(crate::ui::rtl::shaping_for(&name))
             .size(14);
 
         let label_container = container(label_text)
@@ -716,11 +752,14 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
         tooltip(btn, tooltip_content, tooltip::Position::Top)
     };
 
-    let playlist_tabs = row![
-        playlist_tab_btn(crate::app::PlaylistTab::Playlists, crate::ui::icons::ICON_LIST, playlist_tab_width_1, "User Playlists"),
-        playlist_tab_btn(crate::app::PlaylistTab::Autoplaylists, crate::ui::icons::ICON_BOLT, playlist_tab_width_2, "Auto Playlists"),
-        playlist_tab_btn(crate::app::PlaylistTab::Smart, crate::ui::icons::ICON_WAND, playlist_tab_width_3, "Smart Playlists"),
-    ]
+    let playlist_tabs = crate::ui::rtl::row_dir(
+        vec![
+            playlist_tab_btn(crate::app::PlaylistTab::Playlists, crate::ui::icons::ICON_LIST, playlist_tab_width_1, state.strings.playlists).into(),
+            playlist_tab_btn(crate::app::PlaylistTab::Autoplaylists, crate::ui::icons::ICON_BOLT, playlist_tab_width_2, state.strings.autoplaylists).into(),
+            playlist_tab_btn(crate::app::PlaylistTab::Smart, crate::ui::icons::ICON_WAND, playlist_tab_width_3, state.strings.smart_playlists).into(),
+        ],
+        state.is_rtl,
+    )
     .spacing(6.0)
     .align_y(Alignment::Center);
 
@@ -745,8 +784,11 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
             .interaction(iced::mouse::Interaction::Grab)
             .into();
 
-            let row_content = row![handle, render_playlist_item(name.clone(), false)]
-                .align_y(Alignment::Center);
+            let row_content = crate::ui::rtl::row_dir(
+                vec![handle, render_playlist_item(name.clone(), false)],
+                state.is_rtl,
+            )
+            .align_y(Alignment::Center);
 
             let row_el: Element<'_, Message> = if is_sidebar_dragging {
                 mouse_area(row_content)
@@ -767,11 +809,19 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
 
         let add_playlist_btn = button(
             container(
-                row![
-                    text("\u{f07b}\u{f067}").font(crate::ui::icons::NERD_FONT_MONO).size(11),
-                    Space::with_width(6),
-                    text("Create Playlist").size(11).font(crate::ui::icons::ui_font_bold())
-                ].align_y(Alignment::Center)
+                crate::ui::rtl::row_dir(
+                    vec![
+                        text("\u{f07b}\u{f067}").font(crate::ui::icons::NERD_FONT_MONO).size(11).into(),
+                        Space::with_width(6).into(),
+                        text(crate::ui::rtl::bidi_text(state.strings.create_playlist))
+                            .size(11)
+                            .font(crate::ui::icons::ui_font_for_bold(state.strings.create_playlist))
+                            .shaping(crate::ui::rtl::shaping_for(state.strings.create_playlist))
+                            .into(),
+                    ],
+                    state.is_rtl,
+                )
+                .align_y(Alignment::Center)
             ).center_x(Length::Fill)
         )
         .on_press(Message::OpenPlaylistDialog(PlaylistDialogMode::Create))
@@ -811,8 +861,11 @@ fn folder_sidebar(state: &AppState) -> Element<'_, Message> {
             .interaction(iced::mouse::Interaction::Grab)
             .into();
 
-            let row_content = row![handle, render_smart_playlist_item(name.clone())]
-                .align_y(Alignment::Center);
+            let row_content = crate::ui::rtl::row_dir(
+                vec![handle, render_smart_playlist_item(name.clone())],
+                state.is_rtl,
+            )
+            .align_y(Alignment::Center);
 
             let row_el: Element<'_, Message> = if is_sidebar_dragging {
                 mouse_area(row_content)
@@ -941,6 +994,7 @@ struct TrackListDependency {
     sort_column: Option<SortColumn>,
     sort_ascending: bool,
     strings: &'static crate::locale::Strings,
+    is_rtl: bool,
     hovered_album_header: Option<String>,
     visible_start: usize,
     visible_end: usize,
@@ -954,6 +1008,8 @@ impl std::hash::Hash for TrackListDependency {
         self.group_by.hash(state);
         self.sort_column.hash(state);
         self.sort_ascending.hash(state);
+        self.strings.is_arabic.hash(state);
+        self.is_rtl.hash(state);
         self.current_track_id.hash(state);
         self.current_track_album.hash(state);
         self.pulse_tick.hash(state);
@@ -1009,8 +1065,8 @@ pub fn get_responsive_columns(state: &AppState) -> Vec<crate::db::TableColumn> {
         for &col in cols {
             match col {
                 crate::db::TableColumn::TrackNumber => total_fixed += 30.0,
-                crate::db::TableColumn::Liked => total_fixed += 40.0,
-                crate::db::TableColumn::Plays => total_fixed += 40.0,
+                crate::db::TableColumn::Liked => total_fixed += 56.0,
+                crate::db::TableColumn::Plays => total_fixed += 64.0,
                 crate::db::TableColumn::Year => total_fixed += 50.0,
                 crate::db::TableColumn::DiscNumber => total_fixed += 50.0,
                 crate::db::TableColumn::Duration => total_fixed += 80.0,
@@ -1060,20 +1116,59 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     }
     
     for col in table_columns {
-        let label = col.label();
+        let label = match col {
+            crate::db::TableColumn::Title => state.strings.col_title,
+            crate::db::TableColumn::Artist => state.strings.col_artist,
+            crate::db::TableColumn::Album => state.strings.col_album,
+            crate::db::TableColumn::Genre => state.strings.col_genre,
+            crate::db::TableColumn::Year => state.strings.col_year,
+            crate::db::TableColumn::Duration => state.strings.col_duration,
+            crate::db::TableColumn::Plays => state.strings.col_plays,
+            crate::db::TableColumn::Liked => state.strings.col_liked,
+            _ => col.label(),
+        };
         let width = col_width(col);
         let sort_col = table_col_to_sort_col(col);
+        let header_align = if col == crate::db::TableColumn::Liked {
+            iced::alignment::Horizontal::Center
+        } else {
+            crate::ui::rtl::align_start(state.is_rtl)
+        };
         
         let is_sorted = state.sort_column == Some(sort_col);
         let btn_content: Element<'_, Message> = if is_sorted {
             let arrow = if state.sort_ascending { crate::ui::icons::ICON_SORT_UP } else { crate::ui::icons::ICON_SORT_DOWN };
-            row![
-                text(label).size(11).font(crate::ui::icons::ui_font_bold()).color(theme::accent()),
-                Space::with_width(4),
-                text(arrow).size(10).font(crate::ui::icons::NERD_FONT_MONO).color(theme::accent()),
-            ].align_y(Alignment::Center).into()
+            let inner = crate::ui::rtl::row_dir(
+                vec![
+                    text(crate::ui::rtl::bidi_text(label))
+                        .size(11)
+                        .font(crate::ui::icons::ui_font_for_bold(label))
+                        .shaping(crate::ui::rtl::shaping_for(label))
+                        .color(theme::accent())
+                        .into(),
+                    Space::with_width(4).into(),
+                    text(arrow).size(10).font(crate::ui::icons::NERD_FONT_MONO).color(theme::accent()).into(),
+                ],
+                state.is_rtl,
+            ).align_y(Alignment::Center);
+            container(inner)
+                .width(Length::Fill)
+                .align_x(header_align)
+                .clip(true)
+                .into()
         } else {
-            text(label).size(11).font(crate::ui::icons::ui_font_bold()).color(theme::subtext()).into()
+            container(
+                text(crate::ui::rtl::bidi_text(label))
+                    .size(11)
+                    .font(crate::ui::icons::ui_font_for_bold(label))
+                    .shaping(crate::ui::rtl::shaping_for(label))
+                    .color(theme::subtext())
+                    .wrapping(text::Wrapping::None),
+            )
+            .width(Length::Fill)
+            .align_x(header_align)
+            .clip(true)
+            .into()
         };
 
         let btn = button(btn_content)
@@ -1090,7 +1185,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
     }
 
     let table_headers = container(
-        row(header_widgets)
+        crate::ui::rtl::row_dir(header_widgets, state.is_rtl)
             .spacing(12)
             .align_y(Alignment::Center)
             .padding([8, 12])
@@ -1123,6 +1218,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         sort_column: state.sort_column,
         sort_ascending: state.sort_ascending,
         strings: state.strings,
+        is_rtl: state.is_rtl,
         hovered_album_header: state.hovered_album_header.clone(),
         visible_start: state.track_list_start,
         visible_end: state.track_list_end,
@@ -1189,7 +1285,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
                 let album_name_btn: Element<'static, Message> = if dep.group_by == crate::db::GroupBy::Album {
                     button(
-                        text(display_name.clone())
+                        text(crate::ui::rtl::bidi_text(&display_name))
                             .color(if is_active_playing {
                                 theme::accent()
                             } else {
@@ -1197,6 +1293,7 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                             })
                             .size(13)
                             .font(crate::ui::icons::ui_font_for_bold(&display_name))
+                            .shaping(crate::ui::rtl::shaping_for(&display_name))
                     )
                     .on_press(Message::ToggleAlbumPlayPause(group_name.clone()))
                     .style(iced::widget::button::text)
@@ -1204,10 +1301,11 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
                     .into()
                 } else {
                     container(
-                        text(display_name.clone())
+                        text(crate::ui::rtl::bidi_text(&display_name))
                             .color(theme::text())
                             .size(13)
                             .font(crate::ui::icons::ui_font_for_bold(&display_name))
+                            .shaping(crate::ui::rtl::shaping_for(&display_name))
                     )
                     .padding(0)
                     .into()
@@ -1343,13 +1441,18 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
 
     let content_area: Element<'_, Message> = if state.tracks.is_empty() {
         container(
-            text(if state.selected_folder.is_some() || state.selected_playlist.is_some() || !state.search_query.is_empty() {
-                state.strings.no_tracks_found
-            } else {
-                state.strings.select_folder
-            })
-            .color(theme::overlay0())
-            .size(15),
+            {
+                let empty_msg = if state.selected_folder.is_some() || state.selected_playlist.is_some() || !state.search_query.is_empty() {
+                    state.strings.no_tracks_found
+                } else {
+                    state.strings.select_folder
+                };
+                text(crate::ui::rtl::bidi_text(empty_msg))
+                    .font(crate::ui::icons::ui_font_for(empty_msg))
+                    .shaping(crate::ui::rtl::shaping_for(empty_msg))
+                    .color(theme::overlay0())
+                    .size(15)
+            },
         )
         .center_x(Length::Fill)
         .center_y(Length::Fill)
@@ -1877,33 +1980,33 @@ fn track_list_view(state: &AppState) -> Element<'_, Message> {
         container(now_playing_floating_control)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Left)
+            .align_x(crate::ui::rtl::align_start(state.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 12.0, left: 12.0 }),
+            .padding(crate::ui::rtl::padding_se(0.0, 0.0, 12.0, 12.0, state.is_rtl)),
         container(floating_search_control)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Left)
+            .align_x(crate::ui::rtl::align_start(state.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 12.0, left: 64.0 }),
+            .padding(crate::ui::rtl::padding_se(0.0, 0.0, 12.0, 64.0, state.is_rtl)),
         container(group_by_control)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(crate::ui::rtl::align_end(state.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 116.0, bottom: 12.0, left: 0.0 }),
+            .padding(crate::ui::rtl::padding_se(0.0, 116.0, 12.0, 0.0, state.is_rtl)),
         container(floating_stats_control)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(crate::ui::rtl::align_end(state.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 64.0, bottom: 12.0, left: 0.0 }),
+            .padding(crate::ui::rtl::padding_se(0.0, 64.0, 12.0, 0.0, state.is_rtl)),
         container(floating_settings_control)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(crate::ui::rtl::align_end(state.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding { top: 0.0, right: 12.0, bottom: 12.0, left: 0.0 }),
+            .padding(crate::ui::rtl::padding_se(0.0, 12.0, 12.0, 0.0, state.is_rtl)),
     ]
     .width(Length::Fill)
     .height(Length::Fill)
@@ -1964,38 +2067,61 @@ fn render_track_row(
                 text(num_str).color(theme::overlay0()).size(13).width(width).into()
             }
             crate::db::TableColumn::Title => {
-                text(track.title.clone())
-                    .color(row_color)
-                    .size(14)
-                    .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.title))
-                    .into()
+                container(
+                    text(crate::ui::rtl::bidi_text(&track.title))
+                        .color(row_color)
+                        .size(14)
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .font(crate::ui::icons::ui_font_for(&track.title))
+                        .shaping(crate::ui::rtl::shaping_for(&track.title)),
+                )
+                .width(width)
+                .align_x(crate::ui::rtl::align_start(dep.is_rtl))
+                .clip(true)
+                .into()
             }
             crate::db::TableColumn::Artist => {
-                text(track.artist.clone())
-                    .color(theme::subtext())
-                    .size(13)
-                    .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.artist))
-                    .into()
+                container(
+                    text(crate::ui::rtl::bidi_text(&track.artist))
+                        .color(theme::subtext())
+                        .size(13)
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .font(crate::ui::icons::ui_font_for(&track.artist))
+                        .shaping(crate::ui::rtl::shaping_for(&track.artist)),
+                )
+                .width(width)
+                .align_x(crate::ui::rtl::align_start(dep.is_rtl))
+                .clip(true)
+                .into()
             }
             crate::db::TableColumn::Album => {
-                text(track.album.clone())
-                    .color(theme::subtext())
-                    .size(13)
-                    .width(width)
-                    .font(crate::ui::icons::ui_font_for(&track.album))
-                    .into()
+                container(
+                    text(crate::ui::rtl::bidi_text(&track.album))
+                        .color(theme::subtext())
+                        .size(13)
+                        .wrapping(text::Wrapping::WordOrGlyph)
+                        .font(crate::ui::icons::ui_font_for(&track.album))
+                        .shaping(crate::ui::rtl::shaping_for(&track.album)),
+                )
+                .width(width)
+                .align_x(crate::ui::rtl::align_start(dep.is_rtl))
+                .clip(true)
+                .into()
             }
             crate::db::TableColumn::Genre => {
                 let genres = track.genres().join(", ");
-                text(genres.clone())
-                    .color(theme::subtext())
-                    .size(13)
-                    .width(width)
-                    .wrapping(text::Wrapping::None)
-                    .font(crate::ui::icons::ui_font_for(&genres))
-                    .into()
+                container(
+                    text(crate::ui::rtl::bidi_text(&genres))
+                        .color(theme::subtext())
+                        .size(13)
+                        .wrapping(text::Wrapping::None)
+                        .font(crate::ui::icons::ui_font_for(&genres))
+                        .shaping(crate::ui::rtl::shaping_for(&genres)),
+                )
+                .width(width)
+                .align_x(crate::ui::rtl::align_start(dep.is_rtl))
+                .clip(true)
+                .into()
             }
             crate::db::TableColumn::Year => {
                 let yr_str = track.year.map(|y| y.to_string()).unwrap_or_else(|| "·".to_string());
@@ -2035,7 +2161,7 @@ fn render_track_row(
         track_row_widgets.push(el);
     }
 
-    let track_row = row(track_row_widgets)
+    let track_row = crate::ui::rtl::row_dir(track_row_widgets, dep.is_rtl)
         .spacing(12)
         .align_y(Alignment::Center)
         .padding([5, 12]);
@@ -2201,9 +2327,9 @@ fn col_width(col: crate::db::TableColumn) -> Length {
         crate::db::TableColumn::Year => Length::Fixed(50.0),
         crate::db::TableColumn::DiscNumber => Length::Fixed(50.0),
         crate::db::TableColumn::Duration => Length::Fixed(80.0),
-        crate::db::TableColumn::Plays => Length::Fixed(40.0),
+        crate::db::TableColumn::Plays => Length::Fixed(64.0),
         crate::db::TableColumn::DatePlayed => Length::FillPortion(2),
-        crate::db::TableColumn::Liked => Length::Fixed(40.0),
+        crate::db::TableColumn::Liked => Length::Fixed(56.0),
     }
 }
 

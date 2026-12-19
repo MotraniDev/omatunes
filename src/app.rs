@@ -309,6 +309,7 @@ pub enum Message {
     CloseSettings,
     SettingsMusicDirChanged(String),
     SettingsLanguageChanged(String),
+    SettingsUiDirectionChanged(String),
     SettingsSeekStepChanged(String),
     SettingsVolumeStepChanged(f32),
     SettingsFontScaleChanged(f32),
@@ -382,6 +383,7 @@ pub enum Message {
     CloseQueuePopover,
     FlushBuffers,
     CoverLoaded(i64, Option<Vec<u8>>),
+    OpenFiles(Vec<PathBuf>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -399,6 +401,7 @@ pub enum SettingsTab {
 pub struct SettingsState {
     pub music_dir: String,
     pub language: String,
+    pub ui_direction: String,
     pub seek_step: String,
     pub volume_step: f32,
     pub font_scale: f32,
@@ -595,6 +598,8 @@ pub struct AppState {
     loaded_theme_name: String,
 
     pub strings: &'static crate::locale::Strings,
+    pub is_rtl: bool,
+    pub started_from_cli_files: bool,
 
     // Omatunes feature additions
     pub all_tracks: Arc<Vec<Track>>,
@@ -922,7 +927,7 @@ impl AppState {
         cache.handle.clone()
     }
 
-    fn new() -> (Self, Task<Message>) {
+    fn new(initial_files: Vec<PathBuf>) -> (Self, Task<Message>) {
         let audio = AudioPlayer::spawn();
         let spectrum_analyzer = SpectrumAnalyzer::new(audio.sample_buffer.clone());
 
@@ -1010,6 +1015,8 @@ impl AppState {
             iced_theme,
             loaded_theme_name,
             strings: crate::locale::get(),
+            is_rtl: cfg.is_rtl(),
+            started_from_cli_files: !initial_files.is_empty(),
             all_tracks: initial_all_tracks,
             search_query: String::new(),
             filter_title: true,
@@ -1183,21 +1190,23 @@ impl AppState {
                         state.queue = (*state.tracks).clone();
                     }
 
-                    if let Some(track_path) = last_track {
-                        if let Some(track) = state.all_tracks.iter().find(|t| t.path == track_path) {
-                            let cover_data = load_cover(&track.path);
-                            let t = Track { cover_data, ..track.clone() };
-                            state.current_track = Some(t.clone());
-                            state.selected_track = Some(t.clone());
-                            state.playback_state = PlaybackState::Paused;
-                            state.position = Duration::from_secs(last_pos);
-                            state.duration = t.duration;
-                            state.current_track_play_counted = false;
-                            state.notify_mpris_track(PlaybackStatus::Paused);
+                    if !state.started_from_cli_files {
+                        if let Some(track_path) = last_track {
+                            if let Some(track) = state.all_tracks.iter().find(|t| t.path == track_path) {
+                                let cover_data = load_cover(&track.path);
+                                let t = Track { cover_data, ..track.clone() };
+                                state.current_track = Some(t.clone());
+                                state.selected_track = Some(t.clone());
+                                state.playback_state = PlaybackState::Paused;
+                                state.position = Duration::from_secs(last_pos);
+                                state.duration = t.duration;
+                                state.current_track_play_counted = false;
+                                state.notify_mpris_track(PlaybackStatus::Paused);
 
-                            state.audio.send(AudioCommand::Play(t.path.clone()));
-                            state.audio.send(AudioCommand::Seek(Duration::from_secs(last_pos)));
-                            state.audio.send(AudioCommand::Pause);
+                                state.audio.send(AudioCommand::Play(t.path.clone()));
+                                state.audio.send(AudioCommand::Seek(Duration::from_secs(last_pos)));
+                                state.audio.send(AudioCommand::Pause);
+                            }
                         }
                     }
                 } else {
@@ -1220,7 +1229,13 @@ impl AppState {
             state.next_notification_id += 1;
         }
 
-        (state, scan_task)
+        let initial_play_task = if !initial_files.is_empty() {
+            state.open_external_files(initial_files)
+        } else {
+            Task::none()
+        };
+
+        (state, Task::batch([scan_task, initial_play_task]))
     }
 
 
@@ -2133,7 +2148,12 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             }
 
             Message::SidebarDragMove(x) => {
-                self.sidebar_width = x.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
+                let raw = if self.is_rtl {
+                    self.window_width - x
+                } else {
+                    x
+                };
+                self.sidebar_width = raw.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
                 Task::none()
             }
 
@@ -2152,7 +2172,11 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
             Message::RightPanelDragMove(x) => {
                 let max_drawer_width = (self.window_width - MIN_NON_DRAWER_WIDTH).max(450.0);
-                let new_width = (self.window_width - x).clamp(450.0, max_drawer_width);
+                let new_width = if self.is_rtl {
+                    x.clamp(450.0, max_drawer_width)
+                } else {
+                    (self.window_width - x).clamp(450.0, max_drawer_width)
+                };
                 self.right_panel_width = new_width;
                 Task::none()
             }
@@ -3678,7 +3702,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
                 self.update_filtered_tracks();
 
-                if !had_existing_tracks {
+                if !had_existing_tracks && !self.started_from_cli_files {
                     let saved = crate::db::get(|db| (
                         db.last_view_mode,
                         db.last_selected_playlist.clone(),
@@ -4422,6 +4446,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.show_settings = Some(SettingsState {
                     music_dir: cfg.music_dir.clone(),
                     language: cfg.language.clone(),
+                    ui_direction: cfg.ui_direction.clone(),
                     seek_step: cfg.seek_step.to_string(),
                     volume_step: cfg.volume_step,
                     font_scale: self.font_scale,
@@ -5310,6 +5335,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 self.show_settings = Some(SettingsState {
                     music_dir: cfg.music_dir.clone(),
                     language: cfg.language.clone(),
+                    ui_direction: cfg.ui_direction.clone(),
                     seek_step: cfg.seek_step.to_string(),
                     volume_step: cfg.volume_step,
                     font_scale: self.font_scale,
@@ -5366,6 +5392,17 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     state.language = val;
                 }
                 Task::none()
+            }
+
+            Message::SettingsUiDirectionChanged(val) => {
+                if let Some(ref mut state) = self.show_settings {
+                    state.ui_direction = val;
+                }
+                Task::none()
+            }
+
+            Message::OpenFiles(paths) => {
+                self.open_external_files(paths)
             }
 
             Message::SettingsSeekStepChanged(val) => {
@@ -5487,6 +5524,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     
                     cfg.music_dir = state.music_dir.clone();
                     cfg.language = state.language.clone();
+                    cfg.ui_direction = state.ui_direction.clone();
                     if let Ok(seek) = state.seek_step.trim().parse::<u64>() {
                         cfg.seek_step = seek;
                     }
@@ -5537,8 +5575,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                         String::new()
                     };
 
-                    // Reload strings/locale
-                    self.strings = crate::locale::get();
+                    // Reload strings/locale & UI direction
+                    self.strings = crate::locale::set_language(&cfg.language);
+                    self.is_rtl = cfg.is_rtl();
                     
                     self.show_settings = None;
                     
@@ -6290,10 +6329,10 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
         let left_top: Element<'_, Message> = if tab_strip_visible {
             let tab_strip = views::player::tab_strip(self);
-            row![
-                main_left_content,
-                tab_strip
-            ]
+            crate::ui::rtl::row_dir(
+                vec![main_left_content.into(), tab_strip],
+                self.is_rtl,
+            )
             .spacing(0)
             .width(Length::Fill)
             .height(iced::Length::Fixed(self.player_height))
@@ -6302,13 +6341,13 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
             main_left_content.into()
         };
 
-        let mut top_row = row![left_top]
+        let mut top_items = vec![left_top];
+        if let Some(pane) = views::player::right_panel(self) {
+            top_items.push(pane);
+        }
+        let top_row = crate::ui::rtl::row_dir(top_items, self.is_rtl)
             .width(Length::Fill)
             .height(iced::Length::Fixed(self.player_height));
-
-        if let Some(pane) = views::player::right_panel(self) {
-            top_row = top_row.push(pane);
-        }
 
         let player_drag_handle = mouse_area(
             container(Space::new(Length::Fill, Length::Fixed(1.0)))
@@ -6380,7 +6419,7 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         } else if let Some(ref playlist_dialog_state) = self.playlist_dialog {
             view_stack = view_stack.push(crate::ui::components::playlist_dialog::view(playlist_dialog_state));
         } else if let Some(ref settings_state) = self.show_settings {
-            view_stack = view_stack.push(crate::ui::components::settings_dialog::view(settings_state));
+            view_stack = view_stack.push(crate::ui::components::settings_dialog::view(settings_state, self.is_rtl));
         } else if self.show_shortcuts {
             view_stack = view_stack.push(self.shortcuts_modal_view());
         }
@@ -7145,38 +7184,51 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
 
         // Header row: "Queue" label + count + Clear button
         let queue_count = self.queue.len();
-        let header = row![
-            text(format!("Queue ({queue_count})"))
-                .size(12)
-                .font(crate::ui::icons::ui_font_bold())
-                .color(theme::subtext())
-                .width(Length::Fill),
-            button(
-                text("Clear")
-                    .size(11)
-                    .color(theme::red())
-            )
-            .on_press(Message::ClearQueue)
-            .style(move |_: &iced::Theme, status: iced::widget::button::Status| {
-                let hovered = status == iced::widget::button::Status::Hovered
-                    || status == iced::widget::button::Status::Pressed;
-                iced::widget::button::Style {
-                    text_color: theme::red(),
-                    background: if hovered {
-                        Some(iced::Background::Color(theme::surface0()))
-                    } else {
-                        None
-                    },
-                    border: iced::Border {
-                        color: if hovered { theme::red() } else { iced::Color::TRANSPARENT },
-                        width: 1.0,
-                        radius: 4.0.into(),
-                    },
-                    ..Default::default()
-                }
-            })
-            .padding([2, 6]),
-        ]
+        let queue_label = format!("{} ({queue_count})", self.strings.queue);
+        let clear_label = self.strings.clear;
+        let header = crate::ui::rtl::row_dir(
+            vec![
+                container(
+                    text(crate::ui::rtl::bidi_text(&queue_label))
+                        .size(12)
+                        .font(crate::ui::icons::ui_font_for_bold(&queue_label))
+                        .shaping(crate::ui::rtl::shaping_for(&queue_label))
+                        .color(theme::subtext())
+                )
+                .align_x(crate::ui::rtl::align_start(self.is_rtl))
+                .width(Length::Fill)
+                .into(),
+                button(
+                    text(crate::ui::rtl::bidi_text(clear_label))
+                        .size(11)
+                        .font(crate::ui::icons::ui_font_for(clear_label))
+                        .shaping(crate::ui::rtl::shaping_for(clear_label))
+                        .color(theme::red())
+                )
+                .on_press(Message::ClearQueue)
+                .style(move |_: &iced::Theme, status: iced::widget::button::Status| {
+                    let hovered = status == iced::widget::button::Status::Hovered
+                        || status == iced::widget::button::Status::Pressed;
+                    iced::widget::button::Style {
+                        text_color: theme::red(),
+                        background: if hovered {
+                            Some(iced::Background::Color(theme::surface0()))
+                        } else {
+                            None
+                        },
+                        border: iced::Border {
+                            color: if hovered { theme::red() } else { iced::Color::TRANSPARENT },
+                            width: 1.0,
+                            radius: 4.0.into(),
+                        },
+                        ..Default::default()
+                    }
+                })
+                .padding([2, 6])
+                .into(),
+            ],
+            self.is_rtl,
+        )
         .spacing(8)
         .align_y(Alignment::Center)
         .padding([8, 12]);
@@ -7231,14 +7283,26 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 .padding([4, 4]);
 
                 // Track info
-                let title_txt = text(track.title.clone())
-                    .size(13)
-                    .color(title_color)
-                    .width(Length::Fill);
-                let artist_txt = text(track.artist.clone())
-                    .size(13)
-                    .color(theme::subtext())
-                    .width(Length::Fill);
+                let title_txt = container(
+                    text(crate::ui::rtl::bidi_text(&track.title))
+                        .size(13)
+                        .color(title_color)
+                        .font(crate::ui::icons::ui_font_for(&track.title))
+                        .shaping(crate::ui::rtl::shaping_for(&track.title))
+                )
+                .width(Length::Fill)
+                .align_x(crate::ui::rtl::align_start(self.is_rtl))
+                .clip(true);
+                let artist_txt = container(
+                    text(crate::ui::rtl::bidi_text(&track.artist))
+                        .size(13)
+                        .color(theme::subtext())
+                        .font(crate::ui::icons::ui_font_for(&track.artist))
+                        .shaping(crate::ui::rtl::shaping_for(&track.artist))
+                )
+                .width(Length::Fill)
+                .align_x(crate::ui::rtl::align_start(self.is_rtl))
+                .clip(true);
 
                 let info_col = column![title_txt, artist_txt]
                     .spacing(2)
@@ -7250,12 +7314,15 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                     .color(theme::overlay0())
                     .width(Length::Fixed(20.0));
 
-                let track_row_inner = row![
-                    drag_handle,
-                    pos_txt,
-                    info_col,
-                    remove_btn,
-                ]
+                let track_row_inner = crate::ui::rtl::row_dir(
+                    vec![
+                        drag_handle.into(),
+                        pos_txt.into(),
+                        info_col.into(),
+                        remove_btn.into(),
+                    ],
+                    self.is_rtl,
+                )
                 .spacing(4)
                 .align_y(Alignment::Center)
                 .padding([4, 8]);
@@ -7361,14 +7428,9 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         let positioned_panel = container(panel)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Left)
+            .align_x(crate::ui::rtl::align_start(self.is_rtl))
             .align_y(iced::alignment::Vertical::Bottom)
-            .padding(iced::Padding {
-                top: 0.0,
-                left: panel_left_offset,
-                right: 0.0,
-                bottom: 68.0,
-            });
+            .padding(crate::ui::rtl::padding_se(0.0, 0.0, 68.0, panel_left_offset, self.is_rtl));
 
         // Stack: dismiss layer behind, panel in front
         stack![
@@ -7586,9 +7648,27 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
                 if let Some(s) = socket {
                     let mut buf = [0u8; 1024];
                     loop {
-                        if let Ok((len, _)) = s.recv_from(&mut buf).await {
+                        if let Ok((len, src_addr)) = s.recv_from(&mut buf).await {
                             let msg = String::from_utf8_lossy(&buf[..len]);
                             let msg_str = msg.trim();
+                            if let Some(list_path) = msg_str.strip_prefix("open-list ") {
+                                let p = PathBuf::from(list_path.trim());
+                                let paths: Vec<PathBuf> = std::fs::read_to_string(&p)
+                                    .ok()
+                                    .and_then(|txt| serde_json::from_str(&txt).ok())
+                                    .unwrap_or_default();
+                                let _ = std::fs::remove_file(&p);
+                                let _ = s.send_to(b"ok", src_addr).await;
+                                if !paths.is_empty() {
+                                    return Some((Message::OpenFiles(paths), Some(s)));
+                                }
+                                continue;
+                            }
+                            if let Some(single) = msg_str.strip_prefix("open ") {
+                                let p = PathBuf::from(single.trim());
+                                let _ = s.send_to(b"ok", src_addr).await;
+                                return Some((Message::OpenFiles(vec![p]), Some(s)));
+                            }
                             if msg_str.starts_with("seek ") {
                                 if let Ok(secs) = msg_str[5..].trim().parse::<u64>() {
                                     return Some((Message::Seek(std::time::Duration::from_secs(secs)), Some(s)));
@@ -7782,6 +7862,37 @@ pub fn sort_tracks(tracks: &mut [Track], group_by: crate::db::GroupBy, sort_colu
         }
     }
 
+    fn open_external_files(&mut self, paths: Vec<PathBuf>) -> Task<Message> {
+        let mut seen = std::collections::HashSet::new();
+        let mut resolved_tracks = Vec::new();
+        for raw_path in paths {
+            let canon = raw_path.canonicalize().unwrap_or(raw_path);
+            if !seen.insert(canon.clone()) {
+                continue;
+            }
+            if !crate::library::scanner::is_audio_file(&canon) {
+                continue;
+            }
+            let track = self
+                .all_tracks
+                .iter()
+                .find(|t| t.path == canon)
+                .cloned()
+                .or_else(|| crate::library::scanner::scan_single_track(&canon));
+            if let Some(t) = track {
+                resolved_tracks.push(t);
+            }
+        }
+        if resolved_tracks.is_empty() {
+            return Task::none();
+        }
+        self.started_from_cli_files = true;
+        self.playing_context = None;
+        let first = resolved_tracks[0].clone();
+        self.queue = resolved_tracks;
+        self.play_track_internal(first)
+    }
+
     fn play_track_internal(&mut self, mut track: Track) -> Task<Message> {
         if let Some(t) = self.all_tracks.iter().find(|t| t.path == track.path) {
             track.liked = t.liked;
@@ -7947,7 +8058,8 @@ fn merge_song_order(manual_order: &[PathBuf], live_set: &[PathBuf]) -> Vec<PathB
 
 // ── Ponto de entrada iced ─────────────────────────────────────────────────────
 
-pub fn run() -> iced::Result {
+pub fn run(initial_files: Vec<PathBuf>) -> iced::Result {
+    let initial_slot = std::sync::Mutex::new(Some(initial_files));
     iced::application("omatunes", AppState::update, AppState::view)
         .subscription(AppState::subscription)
         .font(include_bytes!("../assets/JetBrainsMonoNerdFontMono-Regular.ttf"))
@@ -7970,7 +8082,10 @@ pub fn run() -> iced::Result {
             },
             ..Default::default()
         })
-        .run_with(AppState::new)
+        .run_with(move || {
+            let files = initial_slot.lock().unwrap().take().unwrap_or_default();
+            AppState::new(files)
+        })
 }
 
 #[cfg(test)]

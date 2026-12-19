@@ -50,7 +50,7 @@ pub fn playback_controls<'a>(
         )
         .on_press(msg)
         .style(iced::widget::button::text)
-        .padding([8, 20])
+        .padding([8, 12])
     };
 
     let shuffle_color = if shuffle { theme::accent() } else { theme::overlay0() };
@@ -92,7 +92,7 @@ pub fn playback_controls<'a>(
             )
             .on_press(Message::ToggleShuffle)
             .style(iced::widget::button::text)
-            .padding([8, 16]),
+            .padding([8, 10]),
             tip("Shuffle"),
             iced::widget::tooltip::Position::Bottom,
         )
@@ -107,7 +107,7 @@ pub fn playback_controls<'a>(
             )
             .on_press(Message::ToggleRepeat)
             .style(iced::widget::button::text)
-            .padding([8, 16]),
+            .padding([8, 10]),
             tip("Repeat"),
             iced::widget::tooltip::Position::Bottom,
         )
@@ -128,7 +128,7 @@ pub fn playback_controls<'a>(
                     crate::app::PlaylistDialogMode::AddTrack(track.clone()),
                 ))
                 .style(iced::widget::button::text)
-                .padding([8, 16]),
+                .padding([8, 10]),
                 tip("Add to Playlist"),
                 iced::widget::tooltip::Position::Bottom,
             )
@@ -147,7 +147,7 @@ pub fn playback_controls<'a>(
                 )
                 .on_press(Message::ToggleLikeTrack(track.clone()))
                 .style(iced::widget::button::text)
-                .padding([8, 16]),
+                .padding([8, 10]),
                 tip(if is_liked { "Unlike" } else { "Like" }),
                 iced::widget::tooltip::Position::Bottom,
             )

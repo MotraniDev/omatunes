@@ -271,6 +271,37 @@ The full list — including focus navigation and dialog shortcuts — is in the 
 
 ---
 
+## What's New (Changelog)
+
+### Unreleased — CLI File Playback, RTL/LTR Direction & Arabic UI Polish
+
+#### New Features
+- **Single & Multiple File Playback (CLI & File Manager Integration):**
+  - Launch omaTUNES with one or more audio file paths or `file://` URIs (including percent-decoded spaces and Unicode/Arabic filenames).
+  - Supports `mp3`, `flac`, `ogg`, `opus`, `wav`, `aac`, `m4a`, `wma`, and `aiff` — including files outside `music_dir`, with filename-based metadata fallback when tags are missing.
+  - **Single-instance forwarding:** Passing files while omaTUNES is already running forwards the queue over the existing local UDP control socket (`127.0.0.1:18888`, using `open-list <tmpfile>` or `open <path>` with an `"ok"` ACK) instead of opening a second window.
+  - Background library scans no longer overwrite an active CLI-launched queue.
+- **Configurable UI Direction (`Auto` / `LTR` / `RTL`) & Arabic Language Support:**
+  - Added `ui_direction` (`"auto"`, `"ltr"`, `"rtl"`, default `"auto"`) in `config.toml` and **Settings → Display**. In `auto` mode, Arabic (`ar` / `ar_*` / `ar-*`) automatically selects RTL and other languages select LTR.
+  - Added live lock-free English/Arabic switching (`locale::set_language`) with Arabic translations for key UI labels across Settings, player/lyrics tabs, sidebar navigation, playlist actions, table column headers, and the queue popover.
+  - Mirrored layout across the main player, right drawer/tab strip & resize handles, library sidebar & resize math, track table headers/rows, sidebar search bar, artist rows, floating bottom toolbar, queue popover, and Settings dialog.
+
+#### Fixes
+- **Arabic Letter Shaping & BiDi Ordering:**
+  - Automatically enables `iced::widget::text::Shaping::Advanced` (HarfBuzz contextual letter joining + Unicode BiDi) for Arabic and other complex scripts via `ui::rtl::shaping_for`, keeping fast `Shaping::Basic` for pure Latin/ASCII strings.
+- **RTL Text Anchor / Clipping Bug (`cosmic-text 0.12`):**
+  - Added `ui::rtl::bidi_text` using default-ignorable zero-width Unicode marks (LRM `\u{200E}` + RLI…PDI `\u{2067}…\u{2069}` for RTL-leading lines) so `cosmic-text` no longer shifts Arabic text out of `min_bounds`-sized widgets (fixing clipped nav tabs, shifted radio labels, invisible table headers, and overlapping button text).
+- **Table & Settings UI Polish:**
+  - Wrapped header labels and track cells in clipped `container` boxes so columns never overflow into neighboring columns or the sidebar.
+  - Widened `Plays` (`64px`) and `Liked` (`56px`) columns so Arabic headers fit cleanly on a single line.
+  - Kept **Cancel** on the left and **Save** on the right in both LTR and RTL with `×` / `✓` icons so Cancel never replaces Save in Arabic mode.
+  - Expanded Settings dialog (`860×560`), added scrollbar gutter spacing, grouped Display options in higher-contrast bordered cards with aligned radio/checkbox controls, capped script badges in the Fonts browser/chain with Arabic sorted first, and added Arabic (`العربية`) to the live multilingual font preview with per-segment shaping.
+
+#### Tests
+- Added unit tests for `ui_direction` resolution, Arabic/English locale switching, percent-decoded Unicode/Arabic `file://` URIs, CLI multi-file parsing, `shaping_for`, and `bidi_text` anchoring (`cargo test --bin omatunes`: **37/37 passed**).
+
+---
+
 ## License
  
 Released under the [MIT License](LICENSE).

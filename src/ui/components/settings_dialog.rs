@@ -5,26 +5,31 @@ use iced::{Alignment, Element, Length};
 
 use crate::app::{Message, SettingsState, SettingsTab};
 use crate::font_index::{FontInfo, ScriptClass};
+use crate::ui::rtl::{align_start, bidi_text, padding_se, row_dir, shaping_for};
 use crate::ui::theme;
-use crate::ui::icons::{ICON_LIBRARY, ICON_SLIDERS, ICON_MONITOR, ICON_FONT, ICON_PALETTE, ICON_KEYBOARD, ICON_FOLDER, ICON_AUTO_SCAN, ICON_VOLUME_HIGH, ICON_CHECK, ICON_TIMES, ICON_SORT_UP, ICON_SORT_DOWN, NERD_FONT_MONO, ui_font, ui_font_bold};
+use crate::ui::icons::{ICON_LIBRARY, ICON_SLIDERS, ICON_MONITOR, ICON_FONT, ICON_PALETTE, ICON_KEYBOARD, ICON_FOLDER, ICON_AUTO_SCAN, ICON_VOLUME_HIGH, ICON_CHECK, ICON_TIMES, ICON_SORT_UP, ICON_SORT_DOWN, NERD_FONT_MONO, ui_font, ui_font_bold, ui_font_for, ui_font_for_bold};
 
 fn tab_button<'a>(
     icon: &'static str,
     label: &'static str,
     tab: SettingsTab,
     is_selected: bool,
+    is_rtl: bool,
 ) -> Element<'a, Message> {
+    let items: Vec<Element<'a, Message>> = vec![
+        text(icon).font(NERD_FONT_MONO).size(16).color(
+            if is_selected { theme::accent() } else { theme::overlay0() }
+        ).into(),
+        Space::with_width(8).into(),
+        text(bidi_text(label)).font(ui_font_for_bold(label)).shaping(shaping_for(label)).size(14).color(
+            if is_selected { theme::text() } else { theme::subtext() }
+        ).into(),
+        Space::with_width(Length::Fill).into(),
+    ];
     button(
-        row![
-            text(icon).font(NERD_FONT_MONO).size(16).color(
-                if is_selected { theme::accent() } else { theme::overlay0() }
-            ),
-            Space::with_width(8),
-            text(label).font(ui_font_bold()).size(14).color(
-                if is_selected { theme::text() } else { theme::subtext() }
-            ),
-        ]
-        .align_y(Alignment::Center)
+        row_dir(items, is_rtl)
+            .width(Length::Fill)
+            .align_y(Alignment::Center)
     )
     .on_press(Message::SettingsTabChanged(tab))
     .padding([10, 12])
@@ -50,11 +55,11 @@ fn tab_button<'a>(
 }
 
 fn field_label(label: &'static str) -> Element<'static, Message> {
-    text(label).size(12).font(ui_font_bold()).color(theme::subtext()).into()
+    text(bidi_text(label)).size(12).font(ui_font_for_bold(label)).shaping(shaping_for(label)).color(theme::subtext()).into()
 }
 
 fn section_header(label: &'static str) -> Element<'static, Message> {
-    text(label).size(15).font(ui_font_bold()).color(theme::accent()).into()
+    text(bidi_text(label)).size(15).font(ui_font_for_bold(label)).shaping(shaping_for(label)).color(theme::accent()).into()
 }
 
 fn script_badge<'a>(class: ScriptClass) -> Element<'a, Message> {
@@ -153,7 +158,14 @@ fn icon_button(icon: &'static str, message: Message) -> Element<'static, Message
         .into()
 }
 
-pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a SettingsState, is_rtl: bool) -> Element<'a, Message> {
+    let s = crate::locale::for_language(&state.language);
+    let preview_rtl = crate::config::resolve_is_rtl(&state.ui_direction, &state.language);
+    // Use the active saved direction for layout so switching previews without jarring jump until Save,
+    // while translated strings preview immediately inside the dialog.
+    let dir = is_rtl;
+    let _ = preview_rtl;
+
     // ── Shared data ───────────────────────────────────────────────────────────
     let theme_sources = vec![
         "System".to_string(),
@@ -179,19 +191,19 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
         ("smart_playlist", "Smart Playlist", "\u{f0d25}"),
     ];
 
-    // ── Left nav ──────────────────────────────────────────────────────────────
+    // ── Nav sidebar ───────────────────────────────────────────────────────────
     let nav = column![
-        tab_button(ICON_LIBRARY, "Library", SettingsTab::Library, state.selected_tab == SettingsTab::Library),
-        tab_button(ICON_SLIDERS, "Playback", SettingsTab::Playback, state.selected_tab == SettingsTab::Playback),
-        tab_button(ICON_MONITOR, "Display", SettingsTab::Display, state.selected_tab == SettingsTab::Display),
-        tab_button(ICON_FONT, "Fonts", SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts),
-        tab_button(ICON_PALETTE, "Theme", SettingsTab::Theme, state.selected_tab == SettingsTab::Theme),
-        tab_button(crate::ui::icons::ICON_VISUALIZER, "Visualizer", SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer),
-        tab_button(ICON_KEYBOARD, "Shortcuts", SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts),
+        tab_button(ICON_LIBRARY, s.tab_library, SettingsTab::Library, state.selected_tab == SettingsTab::Library, dir),
+        tab_button(ICON_SLIDERS, s.tab_playback, SettingsTab::Playback, state.selected_tab == SettingsTab::Playback, dir),
+        tab_button(ICON_MONITOR, s.tab_display, SettingsTab::Display, state.selected_tab == SettingsTab::Display, dir),
+        tab_button(ICON_FONT, s.tab_fonts, SettingsTab::Fonts, state.selected_tab == SettingsTab::Fonts, dir),
+        tab_button(ICON_PALETTE, s.tab_theme, SettingsTab::Theme, state.selected_tab == SettingsTab::Theme, dir),
+        tab_button(crate::ui::icons::ICON_VISUALIZER, s.tab_visualizer, SettingsTab::Visualizer, state.selected_tab == SettingsTab::Visualizer, dir),
+        tab_button(ICON_KEYBOARD, s.tab_shortcuts, SettingsTab::Shortcuts, state.selected_tab == SettingsTab::Shortcuts, dir),
     ]
     .spacing(4)
     .width(160)
-    .padding(iced::Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 0.0 });
+    .padding(padding_se(0.0, 12.0, 0.0, 0.0, dir));
 
     // ── Right panel content ───────────────────────────────────────────────────
     let content: Element<'a, Message> = match state.selected_tab {
@@ -261,14 +273,10 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 .padding([8, 16])
             );
 
-            scrollable(column![panel].spacing(0).padding(iced::Padding {
-                top: 0.0,
-                right: 8.0,
-                bottom: 0.0,
-                left: 0.0,
-            }))
-            .height(Length::Fill)
-            .into()
+            scrollable(column![panel].width(Length::Fill).spacing(0).padding(padding_se(0.0, 8.0, 0.0, 0.0, dir)))
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into()
         }
 
         SettingsTab::Playback => {
@@ -374,14 +382,11 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                         .color(theme::overlay0()),
                     defaults_table,
                 ]
+                .width(Length::Fill)
                 .spacing(0)
-                .padding(iced::Padding {
-                    top: 0.0,
-                    right: 8.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                }),
+                .padding(padding_se(0.0, 8.0, 0.0, 0.0, dir)),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
         }
@@ -391,56 +396,205 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 .step(0.05_f32);
             let scale_label = text(format!("{:.2}x", state.font_scale)).size(12).color(theme::text());
 
+            let lang_selected = match state.language.trim().to_ascii_lowercase().as_str() {
+                "ar" => "ar",
+                "en" => "en",
+                _ => "auto",
+            };
+            let dir_selected = match state.ui_direction.trim().to_ascii_lowercase().as_str() {
+                "rtl" => "rtl",
+                "ltr" => "ltr",
+                _ => "auto",
+            };
+            let resolved_dir_badge = if crate::config::resolve_is_rtl(&state.ui_direction, &state.language) {
+                "RTL"
+            } else {
+                "LTR"
+            };
+
+            let card_style = |_: &iced::Theme| iced::widget::container::Style {
+                background: Some(iced::Background::Color(theme::lerp_color(theme::mantle(), theme::surface0(), 0.35))),
+                border: iced::Border {
+                    color: theme::surface0(),
+                    width: 1.0,
+                    radius: 6.0.into(),
+                },
+                ..Default::default()
+            };
+
+            let dir_pill = container(
+                text(resolved_dir_badge)
+                    .size(10)
+                    .font(ui_font_bold())
+                    .color(theme::base()),
+            )
+            .padding([2, 6])
+            .style(|_| iced::widget::container::Style {
+                background: Some(iced::Background::Color(theme::accent())),
+                border: iced::Border {
+                    radius: 4.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+
+            let lang_group = container(
+                column![
+                    radio(bidi_text(s.language_auto), "auto", Some(lang_selected), |_| Message::SettingsLanguageChanged("auto".to_string()))
+                        .font(ui_font_for(s.language_auto))
+                        .text_shaping(shaping_for(s.language_auto))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                    radio(bidi_text(s.language_en), "en", Some(lang_selected), |_| Message::SettingsLanguageChanged("en".to_string()))
+                        .font(ui_font_for(s.language_en))
+                        .text_shaping(shaping_for(s.language_en))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                    radio(bidi_text(s.language_ar), "ar", Some(lang_selected), |_| Message::SettingsLanguageChanged("ar".to_string()))
+                        .font(ui_font_for(s.language_ar))
+                        .text_shaping(shaping_for(s.language_ar))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                ]
+                .spacing(6)
+                .align_x(Alignment::Start),
+            )
+            .width(Length::Fill)
+            .padding([8, 14])
+            .style(card_style);
+
+            let dir_group = container(
+                column![
+                    radio(bidi_text(s.direction_auto), "auto", Some(dir_selected), |_| Message::SettingsUiDirectionChanged("auto".to_string()))
+                        .font(ui_font_for(s.direction_auto))
+                        .text_shaping(shaping_for(s.direction_auto))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                    radio(bidi_text(s.direction_ltr), "ltr", Some(dir_selected), |_| Message::SettingsUiDirectionChanged("ltr".to_string()))
+                        .font(ui_font_for(s.direction_ltr))
+                        .text_shaping(shaping_for(s.direction_ltr))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                    radio(bidi_text(s.direction_rtl), "rtl", Some(dir_selected), |_| Message::SettingsUiDirectionChanged("rtl".to_string()))
+                        .font(ui_font_for(s.direction_rtl))
+                        .text_shaping(shaping_for(s.direction_rtl))
+                        .text_size(14)
+                        .size(15)
+                        .spacing(8),
+                ]
+                .spacing(6)
+                .align_x(Alignment::Start),
+            )
+            .width(Length::Fill)
+            .padding([8, 14])
+            .style(card_style);
+
             let show_achievements_cb = checkbox(
-                "Show achievements icons in the main UI",
+                bidi_text(s.achievements_cb),
                 state.show_achievements_in_ui,
             )
+            .font(ui_font_for(s.achievements_cb))
+            .text_shaping(shaping_for(s.achievements_cb))
+            .text_size(14)
             .on_toggle(Message::SettingsShowAchievementsInUiChanged)
             .size(16);
 
             let show_toasts_cb = checkbox(
-                "Show toast notifications",
+                bidi_text(s.toasts_cb),
                 state.show_toasts,
             )
+            .font(ui_font_for(s.toasts_cb))
+            .text_shaping(shaping_for(s.toasts_cb))
+            .text_size(14)
             .on_toggle(Message::SettingsShowToastsChanged)
             .size(16);
 
-            scrollable(
+            let visibility_group = container(
                 column![
-                    section_header("Display & Appearance"),
-                    Space::with_height(16),
-                    row![
-                        text("Aa").font(ui_font_bold()).size(14).color(theme::overlay0()),
-                        Space::with_width(6),
-                        field_label("UI Scale (Zoom)"),
-                    ].align_y(Alignment::Center),
-                    Space::with_height(6),
-                    row![scale_slider, Space::with_width(12), scale_label].align_y(Alignment::Center),
-                    Space::with_height(24),
-                    row![
-                        text("\u{f053f}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
-                        Space::with_width(6),
-                        field_label("Achievements UI Visibility"),
-                    ].align_y(Alignment::Center),
-                    Space::with_height(8),
                     show_achievements_cb,
-                    Space::with_height(20),
-                    row![
-                        text("\u{f0f3}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()),
-                        Space::with_width(6),
-                        field_label("Toast Notifications"),
-                    ].align_y(Alignment::Center),
-                    Space::with_height(8),
                     show_toasts_cb,
                 ]
+                .spacing(8)
+                .align_x(Alignment::Start),
+            )
+            .width(Length::Fill)
+            .padding([8, 14])
+            .style(card_style);
+
+            scrollable(
+                column![
+                    container(section_header(s.display_header))
+                        .width(Length::Fill)
+                        .align_x(align_start(dir)),
+                    Space::with_height(10),
+                    row_dir(
+                        vec![
+                            text("\u{f1ab}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()).into(),
+                            Space::with_width(6).into(),
+                            field_label(s.language_label),
+                            Space::with_width(Length::Fill).into(),
+                        ],
+                        dir,
+                    ).align_y(Alignment::Center).width(Length::Fill),
+                    Space::with_height(5),
+                    lang_group,
+                    Space::with_height(12),
+                    row_dir(
+                        vec![
+                            text("\u{f036}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()).into(),
+                            Space::with_width(6).into(),
+                            field_label(s.direction_label),
+                            Space::with_width(8).into(),
+                            dir_pill.into(),
+                            Space::with_width(Length::Fill).into(),
+                        ],
+                        dir,
+                    ).align_y(Alignment::Center).width(Length::Fill),
+                    Space::with_height(5),
+                    dir_group,
+                    Space::with_height(12),
+                    row_dir(
+                        vec![
+                            text("Aa").font(ui_font_bold()).size(14).color(theme::overlay0()).into(),
+                            Space::with_width(6).into(),
+                            field_label(s.ui_scale),
+                            Space::with_width(Length::Fill).into(),
+                        ],
+                        dir,
+                    ).align_y(Alignment::Center).width(Length::Fill),
+                    Space::with_height(5),
+                    row_dir(
+                        vec![scale_slider.into(), Space::with_width(12).into(), scale_label.into()],
+                        dir,
+                    ).align_y(Alignment::Center).width(Length::Fill),
+                    Space::with_height(12),
+                    row_dir(
+                        vec![
+                            text("\u{f053f}").font(NERD_FONT_MONO).size(14).color(theme::overlay0()).into(),
+                            Space::with_width(6).into(),
+                            field_label(s.achievements_vis),
+                            Space::with_width(Length::Fill).into(),
+                        ],
+                        dir,
+                    ).align_y(Alignment::Center).width(Length::Fill),
+                    Space::with_height(5),
+                    visibility_group,
+                ]
+                .width(Length::Fill)
                 .spacing(0)
                 .padding(iced::Padding {
                     top: 0.0,
-                    right: 8.0,
-                    bottom: 0.0,
-                    left: 0.0,
+                    right: 18.0,
+                    bottom: 8.0,
+                    left: if dir { 4.0 } else { 0.0 },
                 }),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
         }
@@ -478,16 +632,44 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 .size(12)
                 .width(Length::Fill);
 
-            let mut font_list = column![].spacing(3);
+            let mut font_list = column![].width(Length::Fill).spacing(3).padding(iced::Padding {
+                top: 0.0,
+                right: 8.0,
+                bottom: 0.0,
+                left: 0.0,
+            });
             for info in &filtered {
                 let is_primary = info.family == state.font_family;
                 let name_color = if is_primary { theme::accent() } else { theme::text() };
 
+                let mut sorted_classes = info.classes.clone();
+                sorted_classes.sort_by_key(|c| if *c == ScriptClass::Arabic { 0 } else { 1 });
+
                 let mut badge_row = row![].spacing(4).align_y(Alignment::Center);
-                for class in &info.classes {
+                let max_badges = 3;
+                for class in sorted_classes.iter().take(max_badges) {
                     badge_row = badge_row.push(script_badge(*class));
                 }
-                if info.classes.is_empty() {
+                if sorted_classes.len() > max_badges {
+                    badge_row = badge_row.push(
+                        container(
+                            text(format!("+{}", sorted_classes.len() - max_badges))
+                                .size(9)
+                                .font(ui_font_bold())
+                                .color(theme::subtext())
+                        )
+                        .padding([2, 4])
+                        .style(|_| iced::widget::container::Style {
+                            background: Some(iced::Background::Color(theme::surface0())),
+                            border: iced::Border {
+                                radius: 3.0.into(),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        })
+                    );
+                }
+                if sorted_classes.is_empty() {
                     badge_row = badge_row.push(
                         text("Latin only").size(10).color(theme::overlay0())
                     );
@@ -518,6 +700,8 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                             .size(10)
                             .color(theme::overlay0())
                     )
+                    .width(Length::Fixed(72.0))
+                    .center_x(Length::Fixed(72.0))
                     .padding([3, 6])
                     .into()
                 } else {
@@ -528,7 +712,8 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                             .color(theme::accent())
                     )
                     .on_press(Message::SettingsFontFallbackAdd(info.family.clone()))
-                    .padding([3, 8])
+                    .width(Length::Fixed(72.0))
+                    .padding([3, 6])
                     .style(theme::secondary_button)
                     .into()
                 };
@@ -536,17 +721,24 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 font_list = font_list.push(
                     button(
                         row![
-                            text(info.family.clone())
-                                .font(ui_font())
-                                .size(13)
-                                .color(name_color)
-                                .width(Length::FillPortion(5)),
+                            container(
+                                text(info.family.clone())
+                                    .font(ui_font())
+                                    .size(13)
+                                    .color(name_color)
+                                    .wrapping(text::Wrapping::None)
+                            )
+                            .width(Length::FillPortion(4))
+                            .clip(true),
                             primary_pill,
                             Space::with_width(8),
-                            row![badge_row].width(Length::FillPortion(4)),
+                            container(badge_row)
+                                .width(Length::FillPortion(3))
+                                .clip(true),
                             Space::with_width(8),
                             action_btn,
                         ]
+                        .width(Length::Fill)
                         .align_y(Alignment::Center)
                         .padding([6, 10]),
                     )
@@ -635,6 +827,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 row![add_pick, Space::with_width(8), apply_btn].align_y(Alignment::Center),
                 Space::with_height(10),
             ]
+            .width(Length::Fill)
             .spacing(4);
 
             if state.font_fallback.is_empty() {
@@ -644,6 +837,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                             .size(11)
                             .color(theme::subtext())
                     )
+                    .width(Length::Fill)
                     .padding([8, 12])
                     .style(|_| iced::widget::container::Style {
                         background: Some(iced::Background::Color(theme::surface0())),
@@ -656,25 +850,47 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     let family_info = installed.iter().find(|f| &f.family == family);
                     let mut chain_badges = row![].spacing(3).align_y(Alignment::Center);
                     if let Some(info) = family_info {
-                        for class in &info.classes {
+                        let mut sorted = info.classes.clone();
+                        sorted.sort_by_key(|c| if *c == ScriptClass::Arabic { 0 } else { 1 });
+                        for class in sorted.iter().take(3) {
                             chain_badges = chain_badges.push(script_badge(*class));
+                        }
+                        if sorted.len() > 3 {
+                            chain_badges = chain_badges.push(
+                                text(format!("+{}", sorted.len() - 3))
+                                    .size(9)
+                                    .color(theme::subtext())
+                            );
                         }
                     }
 
                     chain_col = chain_col.push(
                         container(
                             row![
-                                text(format!("{}.", i + 1)).size(11).font(ui_font_bold()).color(theme::accent()).width(Length::Fixed(24.0)),
-                                text(family.clone()).font(ui_font()).size(12).color(theme::text()).width(Length::FillPortion(4)),
-                                row![chain_badges].width(Length::FillPortion(3)),
-                                Space::with_width(8),
+                                text(format!("{}.", i + 1)).size(11).font(ui_font_bold()).color(theme::accent()).width(Length::Fixed(22.0)),
+                                container(
+                                    text(family.clone())
+                                        .font(ui_font())
+                                        .size(12)
+                                        .color(theme::text())
+                                        .wrapping(text::Wrapping::None)
+                                )
+                                .width(Length::FillPortion(4))
+                                .clip(true),
+                                container(chain_badges)
+                                    .width(Length::FillPortion(3))
+                                    .clip(true),
+                                Space::with_width(6),
                                 icon_button(ICON_SORT_UP, Message::SettingsFontFallbackMove(i, true)),
                                 icon_button(ICON_SORT_DOWN, Message::SettingsFontFallbackMove(i, false)),
                                 icon_button(ICON_TIMES, Message::SettingsFontFallbackRemove(i)),
                             ]
+                            .width(Length::Fill)
                             .align_y(Alignment::Center)
+                            .spacing(4)
                             .padding([4, 8])
                         )
+                        .width(Length::Fill)
                         .style(|_| iced::widget::container::Style {
                             background: Some(iced::Background::Color(theme::surface0())),
                             border: iced::Border { radius: 4.0.into(), ..Default::default() },
@@ -684,24 +900,43 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 }
             }
 
-            let sample_text = "English • 音楽 • 한글 • Привет • ♫ • \u{1F600}";
+            let sample_segments: &[&str] = &[
+                "English",
+                "العربية",
+                "音楽",
+                "한글",
+                "Привет",
+                "♫",
+                "\u{1F600}",
+            ];
+            let sample_text = "English • العربية • 音楽 • 한글 • Привет • ♫ • \u{1F600}";
             let missing = crate::font_index::missing_scripts(sample_text, &state.font_family);
-            let sample_render = container(
-                text(sample_text)
-                    .font(crate::ui::icons::ui_font_for(sample_text))
-                    .size(15)
-                    .color(theme::text())
-            )
-            .padding([8, 12])
-            .style(|_| iced::widget::container::Style {
-                background: Some(iced::Background::Color(theme::base())),
-                border: iced::Border {
-                    color: theme::surface0(),
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            });
+            let mut sample_row = row![].spacing(8).align_y(Alignment::Center);
+            for (idx, seg) in sample_segments.iter().enumerate() {
+                if idx > 0 {
+                    sample_row = sample_row.push(text("•").size(12).color(theme::overlay0()));
+                }
+                sample_row = sample_row.push(
+                    text(bidi_text(seg))
+                        .font(ui_font_for(seg))
+                        .shaping(shaping_for(seg))
+                        .size(15)
+                        .color(theme::text())
+                );
+            }
+            let sample_render = container(sample_row)
+                .width(Length::Fill)
+                .padding([8, 12])
+                .clip(true)
+                .style(|_| iced::widget::container::Style {
+                    background: Some(iced::Background::Color(theme::base())),
+                    border: iced::Border {
+                        color: theme::surface0(),
+                        width: 1.0,
+                        radius: 4.0.into(),
+                    },
+                    ..Default::default()
+                });
 
             let sample_caption: Element<'a, Message> = if missing.is_empty() {
                 text("All scripts covered by primary font.").size(11).color(theme::green()).into()
@@ -723,17 +958,38 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                 column![
                     section_header("Typography & Font Fallback"),
                     Space::with_height(12),
-                    row![
-                        field_label("Primary Interface Font"),
-                        Space::with_width(Length::Fill),
-                        text(if !primary_path.is_empty() { format!("File: {primary_path}") } else { String::new() })
-                            .size(10)
-                            .color(theme::overlay0()),
-                    ].align_y(Alignment::Center),
+                    field_label("Primary Interface Font"),
+                    if !primary_path.is_empty() {
+                        container(
+                            text(format!("File: {primary_path}"))
+                                .size(10)
+                                .color(theme::overlay0())
+                                .wrapping(text::Wrapping::None)
+                        )
+                        .width(Length::Fill)
+                        .clip(true)
+                    } else {
+                        container(Space::with_height(0))
+                    },
                     Space::with_height(6),
                     font_search_input,
                     Space::with_height(6),
-                    scrollable(font_list).height(Length::Fixed(140.0)),
+                    container(
+                        scrollable(font_list)
+                            .width(Length::Fill)
+                            .height(Length::Fixed(170.0))
+                    )
+                    .width(Length::Fill)
+                    .padding(4)
+                    .style(|_| iced::widget::container::Style {
+                        background: Some(iced::Background::Color(theme::base())),
+                        border: iced::Border {
+                            color: theme::surface0(),
+                            width: 1.0,
+                            radius: 6.0.into(),
+                        },
+                        ..Default::default()
+                    }),
                     Space::with_height(16),
                     field_label("Fallback Priority Chain"),
                     Space::with_height(4),
@@ -753,14 +1009,11 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     Space::with_height(6),
                     legend,
                 ]
+                .width(Length::Fill)
                 .spacing(0)
-                .padding(iced::Padding {
-                    top: 0.0,
-                    right: 8.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                }),
+                .padding(padding_se(0.0, 10.0, 4.0, 0.0, dir)),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
         }
@@ -983,14 +1236,11 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
             scrollable(
                 column![theming_col]
+                    .width(Length::Fill)
                     .spacing(0)
-                    .padding(iced::Padding {
-                        top: 0.0,
-                        right: 8.0,
-                        bottom: 0.0,
-                        left: 0.0,
-                    }),
+                    .padding(padding_se(0.0, 10.0, 4.0, 0.0, dir)),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
         }
@@ -1300,7 +1550,7 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             .spacing(4)
             .width(Length::Fill);
 
-            scrollable(panel).height(Length::Fill).into()
+            scrollable(panel).width(Length::Fill).height(Length::Fill).into()
         }
 
         SettingsTab::Shortcuts => {
@@ -1337,14 +1587,11 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
                     row_item("Shift + Tab", "Cycle ID3 input backwards"),
                     row_item("/", "Focus song search input"),
                 ]
+                .width(Length::Fill)
                 .spacing(8)
-                .padding(iced::Padding {
-                    top: 0.0,
-                    right: 8.0,
-                    bottom: 0.0,
-                    left: 0.0,
-                }),
+                .padding(padding_se(0.0, 10.0, 4.0, 0.0, dir)),
             )
+            .width(Length::Fill)
             .height(Length::Fill)
             .into()
         }
@@ -1372,12 +1619,23 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             "Save Settings (Low Contrast)"
         }
     } else {
-        "Save Settings"
+        s.save
     };
 
-    let save_btn = button(text(save_label).color(theme::base()))
+    let save_btn = button(
+        row![
+            text(ICON_CHECK).font(NERD_FONT_MONO).size(13).color(theme::base()),
+            Space::with_width(6),
+            text(bidi_text(save_label))
+                .size(14)
+                .font(ui_font_for_bold(save_label))
+                .shaping(shaping_for(save_label))
+                .color(theme::base()),
+        ]
+        .align_y(Alignment::Center)
+    )
         .on_press(Message::SettingsSave)
-        .padding([10, 20])
+        .padding([10, 22])
         .style(move |t, s| {
             if has_contrast_warning {
                 let mut style = theme::primary_button(t, s);
@@ -1389,29 +1647,53 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
             }
         });
 
-    let cancel_btn = button(text("Cancel").color(theme::text()))
+    let cancel_btn = button(
+        row![
+            text(ICON_TIMES).font(NERD_FONT_MONO).size(13).color(theme::text()),
+            Space::with_width(6),
+            text(bidi_text(s.cancel))
+                .size(14)
+                .font(ui_font_for(s.cancel))
+                .shaping(shaping_for(s.cancel))
+                .color(theme::text()),
+        ]
+        .align_y(Alignment::Center)
+    )
         .on_press(Message::CloseSettings)
-        .padding([10, 20])
+        .padding([10, 22])
         .style(theme::secondary_button);
 
+    // Keep Cancel on the left and Save on the right in both LTR and RTL so
+    // muscle memory never hits Cancel/Abort in the Save spot.
     let buttons = row![
         cancel_btn,
         Space::with_width(Length::Fill),
         save_btn,
     ]
+    .width(Length::Fill)
     .align_y(Alignment::Center);
 
     // ── Assemble dialog ───────────────────────────────────────────────────────
+    let content_box = container(content)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .clip(true);
+
     let body = container(
-        row![
-            nav,
-            divider,
-            Space::with_width(12),
-            content,
-        ]
+        row_dir(
+            vec![
+                nav.into(),
+                divider.into(),
+                Space::with_width(12).into(),
+                content_box.into(),
+            ],
+            dir,
+        )
+        .width(Length::Fill)
         .spacing(0)
         .height(Length::Fill),
     )
+    .width(Length::Fill)
     .height(Length::Fill);
 
     let close_btn = button(
@@ -1435,14 +1717,19 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
     });
 
     let dialog_content = column![
-        row![
-            text("App Settings")
-                .size(20)
-                .font(ui_font_bold())
-                .color(theme::accent()),
-            Space::with_width(Length::Fill),
-            close_btn,
-        ]
+        row_dir(
+            vec![
+                text(bidi_text(s.app_settings))
+                    .size(20)
+                    .font(ui_font_for_bold(s.app_settings))
+                    .shaping(shaping_for(s.app_settings))
+                    .color(theme::accent())
+                    .into(),
+                Space::with_width(Length::Fill).into(),
+                close_btn.into(),
+            ],
+            dir,
+        )
         .align_y(Alignment::Center),
         Space::with_height(16),
         body,
@@ -1453,9 +1740,9 @@ pub fn view<'a>(state: &'a SettingsState) -> Element<'a, Message> {
 
     container(
         container(dialog_content)
-            .width(800)
+            .width(860)
             .height(Length::Fill)
-            .max_height(450)
+            .max_height(560)
             .padding(24)
             .style(|_| iced::widget::container::Style {
                 background: Some(iced::Background::Color(theme::mantle())),

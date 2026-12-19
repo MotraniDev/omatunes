@@ -36,20 +36,22 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         let title_text = track.title.clone();
 
         let song_btn = button(
-            text(title_text.clone())
+            text(crate::ui::rtl::bidi_text(&title_text))
                 .color(title_style)
                 .size(24)
                 .font(icons::ui_font_for_bold(&title_text))
+                .shaping(crate::ui::rtl::shaping_for(&title_text))
         )
         .on_press(Message::FocusSongName)
         .style(iced::widget::button::text)
         .padding(0);
 
         let artist_btn = button(
-            text(&track.artist)
+            text(crate::ui::rtl::bidi_text(&track.artist))
                 .color(theme::subtext())
                 .size(16)
                 .font(icons::ui_font_for(&track.artist))
+                .shaping(crate::ui::rtl::shaping_for(&track.artist))
         )
         .on_press(Message::FocusArtistName)
         .style(iced::widget::button::text)
@@ -70,17 +72,18 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             Space::with_width(0).into()
         };
 
-        let artist_row = row![
-            artist_btn,
-            artist_badge,
-        ].align_y(Alignment::Center);
+        let artist_row = crate::ui::rtl::row_dir(
+            vec![artist_btn.into(), artist_badge],
+            state.is_rtl,
+        ).align_y(Alignment::Center);
 
         let album_label = track.album.clone();
         let album_btn = button(
-            text(album_label.clone())
+            text(crate::ui::rtl::bidi_text(&album_label))
                 .color(theme::subtext())
                 .size(16)
                 .font(icons::ui_font_for(&album_label))
+                .shaping(crate::ui::rtl::shaping_for(&album_label))
         )
         .on_press(Message::FocusAlbumName)
         .style(iced::widget::button::text)
@@ -101,22 +104,28 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             Space::with_width(0).into()
         };
 
-        let album_row = row![
-            album_btn,
-            album_badge,
-        ].align_y(Alignment::Center);
+        let album_row = crate::ui::rtl::row_dir(
+            vec![album_btn.into(), album_badge],
+            state.is_rtl,
+        ).align_y(Alignment::Center);
 
         column![
             artist_row,
             song_btn,
             album_row,
         ]
+        .align_x(crate::ui::rtl::align_start(state.is_rtl))
         .spacing(4)
         .into()
     } else {
         column![
-            text(state.strings.no_track).color(theme::overlay0()).size(16),
+            text(crate::ui::rtl::bidi_text(state.strings.no_track))
+                .font(icons::ui_font_for(state.strings.no_track))
+                .shaping(crate::ui::rtl::shaping_for(state.strings.no_track))
+                .color(theme::overlay0())
+                .size(16),
         ]
+        .align_x(crate::ui::rtl::align_start(state.is_rtl))
         .into()
     };
 
@@ -180,16 +189,20 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
             ..Default::default()
         });
 
-    let volume_control = row![
-        text(icons::ICON_VOL_UP)
-            .font(icons::NERD_FONT_MONO)
-            .color(theme::subtext())
-            .size(24),
-        Space::with_width(8),
-        vol_slider_with_tooltip,
-    ]
+    let volume_control = crate::ui::rtl::row_dir(
+        vec![
+            text(icons::ICON_VOL_UP)
+                .font(icons::NERD_FONT_MONO)
+                .color(theme::subtext())
+                .size(24)
+                .into(),
+            Space::with_width(8).into(),
+            vol_slider_with_tooltip.into(),
+        ],
+        state.is_rtl,
+    )
     .align_y(Alignment::Center)
-    .padding([0, 16]);
+    .padding([0, 12]);
 
     let playback_ctrls = crate::ui::components::controls::playback_controls(
         &state.playback_state,
@@ -199,26 +212,37 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         display_track,
     );
 
-    let bottom_row = row![
-        playback_ctrls,
-        Space::with_width(Length::Fill),
-        volume_control,
-    ]
+    let bottom_row = crate::ui::rtl::row_dir(
+        vec![
+            playback_ctrls.into(),
+            Space::with_width(Length::Fill).into(),
+            volume_control.into(),
+        ],
+        state.is_rtl,
+    )
     .align_y(Alignment::Center);
 
-    let player_row = row![
-        cover,
-        Space::with_width(16),
-        column![
-            track_info,
-            Space::with_height(12),
-            progress::progress_bar(state.position, state.duration),
-            Space::with_height(8),
-            bottom_row,
-        ]
-        .width(Length::Fill)
-        .spacing(0),
-    ]
+    let player_row = crate::ui::rtl::row_dir(
+        vec![
+            cover.into(),
+            Space::with_width(16).into(),
+            column![
+                container(track_info)
+                    .width(Length::Fill)
+                    .align_x(crate::ui::rtl::align_start(state.is_rtl))
+                    .clip(true),
+                Space::with_height(12),
+                progress::progress_bar(state.position, state.duration),
+                Space::with_height(8),
+                bottom_row,
+            ]
+            .align_x(crate::ui::rtl::align_start(state.is_rtl))
+            .width(Length::Fill)
+            .spacing(0)
+            .into(),
+        ],
+        state.is_rtl,
+    )
     .spacing(0)
     .align_y(Alignment::Center)
     .padding(16);
@@ -288,9 +312,10 @@ pub fn tab_strip(state: &AppState) -> Element<'_, Message> {
             .padding(0);
 
         let tooltip_content = container(
-            text(tooltip_text)
+            text(crate::ui::rtl::bidi_text(tooltip_text))
                 .size(13)
-                .font(crate::ui::icons::ui_font())
+                .font(crate::ui::icons::ui_font_for(tooltip_text))
+                .shaping(crate::ui::rtl::shaping_for(tooltip_text))
                 .color(theme::text())
         )
         .padding(8)
@@ -304,7 +329,7 @@ pub fn tab_strip(state: &AppState) -> Element<'_, Message> {
             ..Default::default()
         });
 
-        container(tooltip(btn, tooltip_content, iced::widget::tooltip::Position::Left))
+        container(tooltip(btn, tooltip_content, crate::ui::rtl::tooltip_end(state.is_rtl)))
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_| iced::widget::container::Style {
@@ -315,8 +340,8 @@ pub fn tab_strip(state: &AppState) -> Element<'_, Message> {
 
     container(
         column![
-            tab_btn(crate::app::RightPanelTab::Visualizer, crate::ui::icons::ICON_VISUALIZER, "Visualizer"),
-            tab_btn(crate::app::RightPanelTab::Lyrics, crate::ui::icons::ICON_LYRICS, "Lyrics"),
+            tab_btn(crate::app::RightPanelTab::Visualizer, crate::ui::icons::ICON_VISUALIZER, state.strings.visualizer),
+            tab_btn(crate::app::RightPanelTab::Lyrics, crate::ui::icons::ICON_LYRICS, state.strings.lyrics),
         ]
         .width(Length::Fill)
         .height(Length::Fill)
@@ -524,13 +549,14 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
 
                              let mut text_col = column![].spacing(2).align_x(Alignment::Center).width(Length::Fill);
                              for sub_line in sub_lines {
-                                 let txt = text(sub_line.clone())
+                                 let txt = text(crate::ui::rtl::bidi_text(&sub_line))
                                      .size(font_size)
                                      .font(if is_active {
                                          icons::ui_font_for_bold(&sub_line)
                                      } else {
                                          icons::ui_font_for(&sub_line)
                                      })
+                                     .shaping(crate::ui::rtl::shaping_for(&sub_line))
                                      .width(Length::Fill)
                                      .align_x(iced::alignment::Horizontal::Center);
                                  text_col = text_col.push(txt);
@@ -587,10 +613,11 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
                         // Unsynchronized lyrics: plain scrollable text
                         scrollable(
                             container(
-                                text(track.lyrics.clone())
+                                text(crate::ui::rtl::bidi_text(&track.lyrics))
                                     .color(theme::text())
                                     .size(17)
                                     .font(icons::ui_font_for(&track.lyrics))
+                                    .shaping(crate::ui::rtl::shaping_for(&track.lyrics))
                             )
                             .width(Length::Fill)
                             .padding(12)
@@ -675,10 +702,13 @@ pub fn right_panel(state: &AppState) -> Option<Element<'_, Message>> {
     .interaction(iced::mouse::Interaction::ResizingHorizontally);
 
     Some(
-        row![
-            panel_drag_handle,
-            pane
-        ]
+        crate::ui::rtl::row_dir(
+            vec![
+                panel_drag_handle.into(),
+                pane.into(),
+            ],
+            state.is_rtl,
+        )
         .height(Length::Fixed(state.player_height))
         .into()
     )

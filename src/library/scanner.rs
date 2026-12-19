@@ -14,6 +14,82 @@ use super::models::Track;
 
 const AUDIO_EXTENSIONS: &[&str] = &["mp3", "flac", "ogg", "opus", "wav", "aac", "m4a", "wma", "aiff"];
 
+pub fn is_audio_file(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+            .unwrap_or(false)
+}
+
+/// Build a `Track` for a single file on disk (even if outside `music_dir`).
+/// Falls back to filename-based metadata if tags cannot be read.
+pub fn scan_single_track(path: &Path) -> Option<Track> {
+    if !path.is_file() {
+        return None;
+    }
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let play_count = crate::db::get(|db| db.play_counts.get(&path).copied().unwrap_or(0));
+    let db_liked = crate::db::get(|db| db.liked.get(&path).copied());
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut hasher);
+    let id = hasher.finish() as i64;
+
+    if let Ok(info) = read_tags(&path) {
+        Some(Track {
+            id,
+            path,
+            title: info.title,
+            artist: info.artist,
+            album: info.album,
+            album_id: 0,
+            track_number: info.track_number,
+            disc_number: info.disc_number,
+            duration: Duration::from_millis(info.duration_ms),
+            cover_data: None,
+            genre: info.genre,
+            year: info.year,
+            play_count,
+            liked: db_liked.unwrap_or(info.liked),
+            date_played: None,
+            lyrics: info.lyrics,
+        })
+    } else {
+        let unknown = crate::locale::get().unknown;
+        let title = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(unknown)
+            .to_string();
+        let album = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or(unknown)
+            .to_string();
+        Some(Track {
+            id,
+            path,
+            title,
+            artist: unknown.to_string(),
+            album,
+            album_id: 0,
+            track_number: None,
+            disc_number: None,
+            duration: Duration::ZERO,
+            cover_data: None,
+            genre: String::new(),
+            year: None,
+            play_count,
+            liked: db_liked.unwrap_or(false),
+            date_played: None,
+            lyrics: String::new(),
+        })
+    }
+}
+
 const COVER_FILENAMES: &[&str] = &[
     "cover.jpg", "Cover.jpg",
     "cover.png", "Cover.png",
@@ -75,12 +151,7 @@ pub fn scan_folder(dir: &Path) -> Vec<Track> {
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file())
         .map(|entry| entry.path().to_path_buf())
-        .filter(|path| {
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_lowercase().as_str()))
-                .unwrap_or(false)
-        })
+        .filter(|path| is_audio_file(path))
         .collect();
 
     let pool = rayon::ThreadPoolBuilder::new()

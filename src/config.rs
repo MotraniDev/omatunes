@@ -93,6 +93,7 @@ pub struct Config {
     pub music_dir:   String,
     pub volume:      f32,
     pub language:    String,
+    pub ui_direction: String,
     pub seek_step:   u64,
     pub volume_step: f32,
     pub font_scale:  Option<f32>,
@@ -125,6 +126,7 @@ impl Default for Config {
             music_dir:   "~/Music".into(),
             volume:      0.8,
             language:    "auto".into(),
+            ui_direction: "auto".into(),
             seek_step:   5,
             volume_step: 0.05,
             font_scale:  Some(1.0),
@@ -159,6 +161,20 @@ impl Config {
     /// Returns `music_dir` with `~` expanded to `$HOME`.
     pub fn music_path(&self) -> PathBuf {
         expand_tilde(&self.music_dir)
+    }
+
+    /// Resolves whether the UI layout should render Right-to-Left.
+    /// `"rtl"` forces RTL, `"ltr"` forces LTR, and `"auto"` follows the effective language.
+    pub fn is_rtl(&self) -> bool {
+        resolve_is_rtl(&self.ui_direction, &self.language)
+    }
+}
+
+pub fn resolve_is_rtl(ui_direction: &str, language: &str) -> bool {
+    match ui_direction.trim().to_ascii_lowercase().as_str() {
+        "rtl" => true,
+        "ltr" => false,
+        _ => crate::locale::is_rtl_language(language),
     }
 }
 
@@ -271,9 +287,13 @@ music_dir = "~/Music"
 # Initial volume (0.0 = mute, 1.0 = 100%)
 volume = 0.8
 
-# Interface language. Options: "auto", "en", "pt_BR", "es"
-# "auto" detects from $LANG
+# Interface language. Options: "auto", "en", "ar"
+# "auto" detects from $LC_ALL / $LANG
 language = "auto"
+
+# Interface layout direction. Options: "auto", "ltr", "rtl"
+# "auto" uses RTL when the effective language is Arabic, otherwise LTR
+ui_direction = "auto"
 
 # Seek step in seconds for the ← → arrow keys
 seek_step = 5
@@ -326,6 +346,17 @@ font_family = "JetBrainsMono Nerd Font Mono"
         assert_eq!(cfg.visualizer_sensitivity, 1.0);
         assert_eq!(cfg.auto_scan.mode, "manual");
         assert_eq!(cfg.auto_scan.interval_minutes, 15);
+        assert_eq!(cfg.ui_direction, "auto");
+    }
+
+    #[test]
+    fn ui_direction_resolution_rules() {
+        use super::resolve_is_rtl;
+        assert!(resolve_is_rtl("rtl", "en"));
+        assert!(!resolve_is_rtl("ltr", "ar"));
+        assert!(resolve_is_rtl("auto", "ar"));
+        assert!(resolve_is_rtl("auto", "ar_DZ.UTF-8"));
+        assert!(!resolve_is_rtl("auto", "en"));
     }
 
     /// An explicit chain round-trips through serialize/deserialize.
